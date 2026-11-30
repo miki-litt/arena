@@ -21,9 +21,10 @@ from core import (
 # vanilla-flask stack) is reachable at `/` and `/app.js` etc. Harmless for
 # API-only labs: the directory is simply empty, so nothing is served there.
 app = Flask(__name__, static_folder="static_assets", static_url_path="")
-# TLS terminates at the lab's proxy: trust its X-Forwarded-* so request.scheme,
-# request.host and url_for(_external=True) reflect what the browser used.
-app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+# TLS terminates at the lab's proxy, one hop in front: trust its X-Forwarded-Proto
+# and -For so request.scheme and request.remote_addr reflect the browser. Not
+# X-Forwarded-Host: the proxy passes a client-sent one through unchanged.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 app.teardown_appcontext(close_db)

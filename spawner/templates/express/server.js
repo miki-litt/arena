@@ -27,7 +27,8 @@ initDb();
 
 const app = express();
 // TLS terminates at the lab's proxy: trust its X-Forwarded-* so req.protocol,
-// req.secure and req.hostname reflect what the browser actually used.
+// req.secure and req.ip reflect the browser. req.hostname then also follows a
+// client-sent X-Forwarded-Host, so build URLs from req.get("host") instead.
 app.set("trust proxy", 1); // one hop: only the proxy directly in front
 
 app.use(express.json());

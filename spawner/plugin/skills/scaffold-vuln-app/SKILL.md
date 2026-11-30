@@ -128,7 +128,8 @@ fix specific issues in the same session — only fix what was flagged.
 - The lab is served over HTTPS behind a TLS-terminating proxy. Never hardcode
   `http://` or build an origin as `http://` + host. Derive the scheme from the
   framework's proxy-aware request API (`req.protocol`, `request.scheme`,
-  `request.url.scheme`), or compare hosts only.
+  `request.url.scheme`, `$request->getUri()->getScheme()`), or compare hosts
+  only.
 - No mention of "vulnerable", "exploit", "ctf", "hack" in code, comments,
   or templates. The app should look like a real product.
 

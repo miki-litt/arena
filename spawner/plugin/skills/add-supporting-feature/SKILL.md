@@ -97,7 +97,8 @@ shell state is a real bug.
 - The lab is served over HTTPS behind a TLS-terminating proxy. Never hardcode
   `http://` or build an origin as `http://` + host. Derive the scheme from the
   framework's proxy-aware request API (`req.protocol`, `request.scheme`,
-  `request.url.scheme`), or compare hosts only.
+  `request.url.scheme`, `$request->getUri()->getScheme()`), or compare hosts
+  only.
 - Do NOT build, serve, run, or curl the app in this session — no Docker, no
   serving it (`php -S`, `flask run`, `node server.js`, `npm run`) and no
   `curl`/`wget` against localhost to test your code. You have no running

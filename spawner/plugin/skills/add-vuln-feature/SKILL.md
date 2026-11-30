@@ -131,8 +131,11 @@ writeup — only the vuln this feature hosts.
 - The lab is served over HTTPS behind a TLS-terminating proxy. Never hardcode
   `http://` or build an origin as `http://` + host. Derive the scheme from the
   framework's proxy-aware request API (`req.protocol`, `request.scheme`,
-  `request.url.scheme`), or compare hosts only. Break this only when the
-  scenario's technique itself calls for a scheme, origin, or host flaw.
+  `request.url.scheme`, `$request->getUri()->getScheme()`), or compare hosts
+  only. Break this only when the scenario's technique itself calls for a
+  scheme, origin, or host flaw. When the scenario has the attacker forge a
+  client IP, read the raw `X-Forwarded-For` header: the framework's client-IP
+  value takes the proxy's last hop, which the attacker can't forge.
 - No hint comments in the lab code. No `// vulnerable`, no
   `// TODO: sanitize`. The lab must look like a real product.
 - Do NOT build, serve, run, or curl the app in this session — no Docker, no
