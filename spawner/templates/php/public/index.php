@@ -11,6 +11,16 @@ use Slim\Psr7\Response;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
+// TLS terminates at the lab's proxy, one hop in front of php -S: trust its
+// X-Forwarded-Proto (so HTTPS-dependent checks and Secure cookies work) and take
+// the client IP from the last X-Forwarded-For entry, the one that proxy appended.
+if (($_SERVER["HTTP_X_FORWARDED_PROTO"] ?? "") === "https") {
+    $_SERVER["HTTPS"] = "on";
+}
+if (!empty($_SERVER["HTTP_X_FORWARDED_FOR"])) {
+    $hops = array_map("trim", explode(",", $_SERVER["HTTP_X_FORWARDED_FOR"]));
+    $_SERVER["REMOTE_ADDR"] = end($hops);
+}
 session_start();
 
 $app = AppFactory::create();
