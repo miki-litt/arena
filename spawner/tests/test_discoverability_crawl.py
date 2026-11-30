@@ -6,8 +6,10 @@ real `agent-browser` against the fixture lab in
 import asyncio
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -296,3 +298,90 @@ def test_validate_round_sends_crawl_failures_back_and_skips_verifiers(
     assert feedback == {"search": "discoverability check failed: GET /api/orders/search ..."}
     assert judged == ["catalog"]
     assert exploited == []
+
+
+def test_bare_probe_never_sends_a_mutating_method() -> None:
+    seen: list[str] = []
+
+    class Recorder(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def _answer(self) -> None:
+            seen.append(f"{self.command} {self.path}")
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _answer
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    target = discoverability.DiscoveryTarget(
+        feature="orders",
+        endpoints=[
+            Endpoint(method="POST", path="/api/orders", vulnerable=True),
+            Endpoint(method="DELETE", path="/api/orders/{id}", vulnerable=True),
+            Endpoint(method="GET", path="/api/orders/search", vulnerable=True),
+        ],
+        auth_role="anon",
+    )
+    record = crawl.CrawlRecord(
+        found={"/api/orders": {"form"}, "/api/orders/42": {"link"}, "/api/orders/search": {"link"}}
+    )
+    try:
+        report = discoverability.evaluate_target(target, record, base, None)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert sorted(seen) == [
+        "GET /api/orders/search",
+        "OPTIONS /api/orders",
+        "OPTIONS /api/orders/42",
+    ]
+    assert [c.probe_method for c in report.endpoints] == ["OPTIONS", "OPTIONS", "GET"]
+    assert report.passed
+
+
+def test_validate_round_survives_a_crashing_crawl(monkeypatch) -> None:
+    judged: list[str] = []
+
+    async def _crawl(*_a, **_k) -> dict[str, str]:
+        raise RuntimeError("crawl bug")
+
+    async def _judge(spec, feature, *_a, **_k):
+        judged.append(feature.name)
+        return UsabilityVerdict(ok=True)
+
+    async def _exploit(spec, feature, *_a, **_k):
+        return ExploitVerdict(fired=True, matches_scenario=True)
+
+    monkeypatch.setattr(
+        pipeline_mod.verifier,
+        "build_and_run",
+        lambda *_a, **_k: engine.Lab(ok=True, base="http://lab", cid="cid", host_port=1),
+    )
+    removed: list[str] = []
+    monkeypatch.setattr(pipeline_mod.verifier, "docker_rm", removed.append)
+    monkeypatch.setattr(pipeline_mod, "check_discoverability", _crawl)
+    monkeypatch.setattr(pipeline_mod, "judge_usability", _judge)
+    monkeypatch.setattr(pipeline_mod, "verify_exploit", _exploit)
+
+    feedback = asyncio.run(
+        pipeline_mod._validate_round(
+            SimpleNamespace(id="crawl", identity=SimpleNamespace(auth_strength=None)),
+            _plan(),
+            Path("/tmp/wd"),
+            LoggingSink(),
+            pipeline_mod.SpawnMeta(),
+            image_tag="t:1",
+            contracts=_contracts(),
+            dirty={"search", "catalog"},
+        )
+    )
+
+    assert feedback == {}
+    assert sorted(judged) == ["catalog", "search"]
+    assert removed == ["cid"]

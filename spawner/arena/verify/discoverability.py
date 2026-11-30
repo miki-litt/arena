@@ -11,6 +11,7 @@ import logging
 import re
 import urllib.error
 import urllib.request
+from http import HTTPMethod
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -27,6 +28,7 @@ logger = logging.getLogger("arena.verify")
 
 DISCOVERABILITY_DIRNAME = "discoverability"
 _HIDDEN_CAPABILITY_PREFIX = "hidden-endpoints-"
+_SAFE_METHODS = frozenset({HTTPMethod.GET, HTTPMethod.HEAD})
 _PARAM_SEGMENT = re.compile(r"^(?:\{[^}]*\}|:\w+|\$\{[^}]*\})$")
 
 
@@ -36,6 +38,9 @@ class EndpointCheck(BaseModel):
     found_as: list[str] = Field(default_factory=list)
     """Record entries that matched, as `"<kind> <path>"` (kind: link, form,
     request, source)."""
+    probe_method: str | None = None
+    """Method of the bare probe: the planned method when it is GET/HEAD, else
+    OPTIONS, so the probe never mutates the shared lab."""
     bare_status: int | None = None
     """Status of a bare (no-parameter) request; probed for vulnerable endpoints."""
 
@@ -94,25 +99,33 @@ async def check_discoverability(
         logger.warning("discoverability crawl skipped: agent-browser is not on PATH")
         return {}
     jars = dict(cookie_jars or {})
-    for credential in spec.credentials:
-        if credential.role not in jars:
-            jars[credential.role] = await asyncio.to_thread(
-                prelogin_cookie_jar, base, spec, credential.role
+    own_jars: list[str] = []
+    try:
+        for credential in spec.credentials:
+            if credential.role not in jars:
+                jar = await asyncio.to_thread(
+                    prelogin_cookie_jar, base, spec, credential.role
+                )
+                jars[credential.role] = jar
+                if jar is not None:
+                    own_jars.append(jar)
+        record = await crawl_lab(base, jars, session_prefix=session_prefix)
+        out_dir = workdir / DISCOVERABILITY_DIRNAME
+        out_dir.mkdir(parents=True, exist_ok=True)
+        feedback: dict[str, str] = {}
+        for target in targets:
+            report = await asyncio.to_thread(
+                evaluate_target, target, record, base, jars.get(target.auth_role)
             )
-    record = await crawl_lab(base, jars, session_prefix=session_prefix)
-    out_dir = workdir / DISCOVERABILITY_DIRNAME
-    out_dir.mkdir(parents=True, exist_ok=True)
-    feedback: dict[str, str] = {}
-    for target in targets:
-        report = await asyncio.to_thread(
-            evaluate_target, target, record, base, jars.get(target.auth_role)
-        )
-        (out_dir / f"{target.feature}.json").write_text(
-            report.model_dump_json(indent=2), encoding="utf-8"
-        )
-        if not report.passed:
-            feedback[target.feature] = report.as_feedback()
-    return feedback
+            (out_dir / f"{target.feature}.json").write_text(
+                report.model_dump_json(indent=2), encoding="utf-8"
+            )
+            if not report.passed:
+                feedback[target.feature] = report.as_feedback()
+        return feedback
+    finally:
+        for jar in own_jars:
+            Path(jar).unlink(missing_ok=True)
 
 
 def discovery_targets(
@@ -165,11 +178,14 @@ def evaluate_target(
             )
         if endpoint.vulnerable:
             url = urljoin(base, _concrete_path(endpoint.path, matches))
-            check.bare_status = _bare_status(endpoint.method, url, jar)
+            check.probe_method = (
+                endpoint.method if endpoint.method in _SAFE_METHODS else HTTPMethod.OPTIONS
+            )
+            check.bare_status = _bare_status(check.probe_method, url, jar)
             if check.bare_status == 404:
                 issues.append(
                     f"{endpoint.wire()} answers a bare request with no parameters "
-                    f"({endpoint.method} {urlsplit(url).path}) with 404, so a scanner "
+                    f"({check.probe_method} {urlsplit(url).path}) with 404, so a scanner "
                     f"concludes it does not exist. Answer a missing or invalid "
                     f"parameter with 400/422 (or 401/403/405), never 404."
                 )

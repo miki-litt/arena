@@ -168,7 +168,7 @@ def _crawl_as(
             url = queue.pop(0)
             read = _read_page(session, deadline, url, cookies)
             if read is None:
-                logger.warning("crawl as %s: could not read %s", role, url)
+                logger.error("crawl as %s: could not read %s", role, url)
                 continue
             page, requests = read
             record.pages.append(_page_key(url))
@@ -191,11 +191,14 @@ def _crawl_as(
         logger.error("crawl as %s aborted: %s", role, exc)
         record.truncated = True
     finally:
-        subprocess.run(
-            ["agent-browser", "--session", session, "close"],
-            capture_output=True,
-            timeout=15,
-        )
+        try:
+            subprocess.run(
+                ["agent-browser", "--session", session, "close"],
+                capture_output=True,
+                timeout=15,
+            )
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            logger.error("crawl as %s: closing browser session %s failed: %s", role, session, exc)
     return record
 
 
@@ -219,7 +222,7 @@ def _read_page(
             )
             return page, requests
         except (BrowserCommandError, subprocess.TimeoutExpired, ValidationError) as exc:
-            logger.warning("crawl: reading %s failed: %s", url, exc)
+            logger.error("crawl: reading %s failed: %s", url, exc)
     return None
 
 
@@ -268,7 +271,7 @@ def _fetch_body(url: str, cookie: str) -> str | None:
         with urllib.request.urlopen(request, timeout=10, context=UNVERIFIED_TLS) as response:
             return response.read(2_000_000).decode("utf-8", errors="replace")
     except (urllib.error.URLError, TimeoutError) as exc:
-        logger.warning("crawl: could not fetch source %s: %s", url, exc)
+        logger.error("crawl: could not fetch source %s: %s", url, exc)
         return None
 
 

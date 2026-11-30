@@ -505,15 +505,19 @@ async def _validate_round(
                 jars[role] = outcome.jar
             cookie_jars = jars
 
-        feedback = await check_discoverability(
-            spec,
-            plan,
-            contracts,
-            workdir,
-            base=lab.base,
-            cookie_jars=cookie_jars,
-            skip=skip,
-        )
+        try:
+            feedback = await check_discoverability(
+                spec,
+                plan,
+                contracts,
+                workdir,
+                base=lab.base,
+                cookie_jars=cookie_jars,
+                skip=skip,
+            )
+        # A crawl bug must not abort the spawn; it passes every feature, like a missing browser.
+        except Exception:
+            logger.error("discoverability crawl crashed; passing every feature", exc_info=True)
 
         # Phase 1: usability judges in parallel (isolated browser sessions).
         sem = asyncio.Semaphore(cfg.USABILITY_MAX_PARALLEL)

@@ -53,10 +53,11 @@ Scripted checks with no model involved, run by Python against the built lab:
 The **discoverability crawl** drives `agent-browser` (one session per role, concurrently) as anon and as every seeded role, starting at `/` and opening every same-origin page it can reach, capped by `CRAWL_MAX_PAGES` per role and a shared `CRAWL_TIMEOUT_SECONDS` deadline. It records every link and form target, every network request (`agent-browser network requests`), and every path-like string in the served HTML and JS bundles (fetched with `urllib`, comments included; TLS verification is off so a self-signed lab proxy works). For each live vuln feature:
 
 - every planned endpoint must match something in the record. Path parameters match either way (`/api/users/{id}` or `:id` matches `/api/users/42`, `${id}`, or a JS-built `/api/users/`).
-- each `vulnerable` endpoint gets one bare request (planned method, no query or body, the feature role's cookies). A 404 fails; 400/401/403/405/422 and any other answer pass.
+- each `vulnerable` endpoint gets one bare request (no query or body, the feature role's cookies). GET/HEAD endpoints are probed with their own method; any other method is probed with OPTIONS so the probe never mutates the shared lab. A 404 fails; any other answer (200, 400/401/403/405/422, …) means the route exists. Express, Flask and Slim answer OPTIONS on an existing route with 200 and FastAPI with 405, so none false-fails; Slim also answers OPTIONS 200 on a *missing* route, so a non-GET PHP route that 404s goes unnoticed.
 - a feature whose resolved scenario is a `hidden-endpoints-*` capability is exempt from the endpoint match, but its contract's `discovery_clue` (literal hint text) must appear in served HTML/JS the crawl reached. A missing `discovery_clue` fails the feature.
+- the hidden-endpoint rule is keyed on a feature scenario under `hidden-endpoints-*`, which no real plan produces today (those capabilities are lab-wide `scale/`), so it is inert until the planner assigns them.
 
-Each result lands in `work/discoverability/<feature>.json` (`DiscoverabilityReport`). When `agent-browser` is not on PATH the crawl logs a warning and passes every feature, like the usability stage.
+Each result lands in `work/discoverability/<feature>.json` (`DiscoverabilityReport`). When `agent-browser` is not on PATH, or the crawl raises unexpectedly, it logs and passes every feature, like the usability stage.
 
 ### Stage envelope & fixup loop
 
