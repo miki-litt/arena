@@ -48,7 +48,7 @@ def fix_round(seams, tmp_path, monkeypatch):
 
         rounds = itertools.count()
 
-        async def _validate(spec, _plan, workdir, sink, meta, *, image_tag, dirty, skip):
+        async def _validate(spec, _plan, workdir, sink, meta, *, image_tag, dirty, skip, **_kw):
             if next(rounds) == 0:
                 return {name: "bad" for name, _ in features}
             return {}
