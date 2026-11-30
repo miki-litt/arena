@@ -3,6 +3,7 @@ import secrets
 
 from flask import Flask, jsonify, render_template, request, session
 from pathlib import Path
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash
 
 from core import (
@@ -20,6 +21,9 @@ from core import (
 # vanilla-flask stack) is reachable at `/` and `/app.js` etc. Harmless for
 # API-only labs: the directory is simply empty, so nothing is served there.
 app = Flask(__name__, static_folder="static_assets", static_url_path="")
+# TLS terminates at the lab's proxy: trust its X-Forwarded-* so request.scheme,
+# request.host and url_for(_external=True) reflect what the browser used.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 app.teardown_appcontext(close_db)

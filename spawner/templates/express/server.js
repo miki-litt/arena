@@ -26,6 +26,9 @@ initDb();
 // ── App setup ─────────────────────────────────────────────────────────────────
 
 const app = express();
+// TLS terminates at the lab's proxy: trust its X-Forwarded-* so req.protocol,
+// req.secure and req.hostname reflect what the browser actually used.
+app.set("trust proxy", true);
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

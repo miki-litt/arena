@@ -128,6 +128,11 @@ writeup — only the vuln this feature hosts.
 - Confine all writes to `$ARENA_WORKDIR/app/` and `$ARENA_WORKDIR/solutions/`.
 - Use the credentials from the spec verbatim when the feature's auth role
   requires sign-in.
+- The lab is served over HTTPS behind a TLS-terminating proxy. Never hardcode
+  `http://` or build an origin as `http://` + host. Derive the scheme from the
+  framework's proxy-aware request API (`req.protocol`, `request.scheme`,
+  `request.url.scheme`), or compare hosts only. Break this only when the
+  scenario's technique itself calls for a scheme, origin, or host flaw.
 - No hint comments in the lab code. No `// vulnerable`, no
   `// TODO: sanitize`. The lab must look like a real product.
 - Do NOT build, serve, run, or curl the app in this session — no Docker, no
