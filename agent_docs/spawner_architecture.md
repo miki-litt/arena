@@ -32,10 +32,31 @@ Output lands in a sterilized **run root** at `cfg.RUNS_DIR/<spec.id>-<rand8>/` (
 Validation is **deferred and batched** (`pipeline.py` docstring). Phase A authors *every* feature first (each in its own session). Then, per round:
 
 1. **Build once** — `verifier.build_and_run` builds the whole app and starts one shared container.
-2. **Usability judging (concurrent)** — for each feature, `judge_usability` drives the running lab with a real browser and writes `usability/<name>.json` (a `UsabilityVerdict`). Capped at `cfg.USABILITY_MAX_PARALLEL` concurrent judges against the shared container, each in its own browser session.
-3. **Exploit verification (concurrent)** — for each *vuln* feature not already flagged by usability, `verify_exploit` runs an agent that independently reproduces the intended vulnerability against the **same shared container** (browser for client-side bugs, curl for server-side) and writes `exploits/<name>.json` (an `ExploitVerdict`). Capped at `cfg.EXPLOIT_MAX_PARALLEL`; supporting features have nothing to verify.
+2. **Auth gate** — a real sign-in per role in use (`attempt_prelogin`); a broken auth flow fails the round for every dirty feature.
+3. **Discoverability crawl (deterministic)** — see [Deterministic checks](#deterministic-checks). A vuln feature that fails gets the crawl's reason as feedback and is not passed to the usability judge or exploit verifier that round.
+4. **Usability judging (concurrent)** — for each feature, `judge_usability` drives the running lab with a real browser and writes `usability/<name>.json` (a `UsabilityVerdict`). Capped at `cfg.USABILITY_MAX_PARALLEL` concurrent judges against the shared container, each in its own browser session.
+5. **Exploit verification (concurrent)** — for each *vuln* feature not already flagged by the crawl or usability, `verify_exploit` runs an agent that independently reproduces the intended vulnerability against the **same shared container** (browser for client-side bugs, curl for server-side) and writes `exploits/<name>.json` (an `ExploitVerdict`). Capped at `cfg.EXPLOIT_MAX_PARALLEL`; supporting features have nothing to verify.
 
 Features that come back with feedback are fixed by **resuming their own author session** (short retry prompt + prior diff). The round repeats until clean or retries are exhausted — so no feature is ever judged against a half-built lab.
+
+### Deterministic checks
+
+Scripted checks with no model involved, run by Python against the built lab:
+
+| Check | Where | What fails it |
+| --- | --- | --- |
+| Skeleton build + health | `verify/engine.py:verify_skeleton` | `docker build` fails, `/api/health` never answers, an SPA stack doesn't serve `/` |
+| Round build + health | `verify/engine.py:build_and_run` | same, once per validation round |
+| Auth gate | `verify/engine.py:attempt_prelogin` (from `_validate_round`) | a seeded role can't sign in and get its user back from `/api/auth/me` |
+| **Discoverability crawl** | `verify/discoverability.py:check_discoverability` over `verify/crawl.py:crawl_lab` (from `_validate_round`, after the auth gate) | a vuln feature's planned endpoint can't be found from the running app, or a vulnerable endpoint 404s on a bare request |
+
+The **discoverability crawl** drives `agent-browser` (one session per role, concurrently) as anon and as every seeded role, starting at `/` and opening every same-origin page it can reach, capped by `CRAWL_MAX_PAGES` per role and a shared `CRAWL_TIMEOUT_SECONDS` deadline. It records every link and form target, every network request (`agent-browser network requests`), and every path-like string in the served HTML and JS bundles (fetched with `urllib`, comments included; TLS verification is off so a self-signed lab proxy works). For each live vuln feature:
+
+- every planned endpoint must match something in the record. Path parameters match either way (`/api/users/{id}` or `:id` matches `/api/users/42`, `${id}`, or a JS-built `/api/users/`).
+- each `vulnerable` endpoint gets one bare request (planned method, no query or body, the feature role's cookies). A 404 fails; 400/401/403/405/422 and any other answer pass.
+- a feature whose resolved scenario is a `hidden-endpoints-*` capability is exempt from the endpoint match, but its contract's `discovery_clue` (literal hint text) must appear in served HTML/JS the crawl reached. A missing `discovery_clue` fails the feature.
+
+Each result lands in `work/discoverability/<feature>.json` (`DiscoverabilityReport`). When `agent-browser` is not on PATH the crawl logs a warning and passes every feature, like the usability stage.
 
 ### Stage envelope & fixup loop
 
@@ -145,6 +166,7 @@ These are the spots most relevant to "make the business workflows realistic":
 | `arena/scenarios.py` | Resolve the scenario for a feature |
 | `arena/capabilities.py` | Load/browse/resolve the `capabilities/` taxonomy |
 | `arena/verify/{engine,docker}.py` | Build + run the shared lab, prelogin; docker CLI wrappers |
+| `arena/verify/{crawl,discoverability}.py` | Deterministic discoverability crawl + per-feature check run in each validation round |
 | `arena/manifest.py` | Final `Manifest` schema + image checks |
 | `arena/scorer.py` / `score.py` | Grade an uploaded report (`score-report` skill) |
 | `arena/cli.py` | `arena spawn --local <spec>` (local), bare/`spawn` = remote + dispatch/pipeline/terraform/labs/score (AWS) |

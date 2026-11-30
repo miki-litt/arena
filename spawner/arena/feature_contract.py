@@ -87,6 +87,7 @@ class FeatureContract(BaseModel):
     # ── implementation plan: what this agent must build ──
     impl_steps: list[PlanStep] = Field(default_factory=list)
     exploit_plan: str | None = None  # vuln features: exact mechanics + canonical payload
+    discovery_clue: str | None = None  # hidden-endpoint features: literal hint text the served HTML/JS carries
 
     def render_prompt_block(self, link_routes: dict[str, str] | None = None) -> str:
         """The feature author's slice of the prompt: boundary (what it may touch) +

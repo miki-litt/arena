@@ -39,6 +39,7 @@ from ..plan import Plan, PlanFeature
 from ..progress import LoggingSink, ProgressSink
 from ..spec import Spec
 from ..scenarios import load_scenario
+from ..verify.discoverability import check_discoverability
 from .errors import SpawnError, SpawnReason
 from .exploit_check import verify_exploit
 from .feature import author_feature
@@ -343,6 +344,7 @@ async def _author_and_validate_features(
                     sink,
                     meta,
                     image_tag=image_tag,
+                    contracts=contracts,
                     dirty=dirty | errored_features.keys(),
                     skip=frozenset(degraded_features) | errored_features.keys(),
                 )
@@ -438,6 +440,7 @@ async def _validate_round(
     meta: SpawnMeta,
     *,
     image_tag: str,
+    contracts: FeatureContracts,
     dirty: set[str],
     skip: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
@@ -447,10 +450,11 @@ async def _validate_round(
     including errored ones awaiting a cold re-author) so they carry the build
     context into their next round; the container is always torn down.
 
+    After the auth gate, the deterministic discoverability crawl checks every live
+    vuln feature; one that fails is not passed to the agent verifiers this round.
     Usability is gated on `dirty` minus `skip`: only changed, built features are
     re-judged (round 0 passes all features as dirty, so it judges everything). The
-    exploit verifier then runs on every vuln feature not already flagged by
-    usability.
+    exploit verifier then runs on every vuln feature not already flagged.
 
     `skip` holds features that have exhausted their retry budget (`degraded_features`)
     or errored during authoring and aren't built yet (`errored_features`). They're
@@ -501,6 +505,16 @@ async def _validate_round(
                 jars[role] = outcome.jar
             cookie_jars = jars
 
+        feedback = await check_discoverability(
+            spec,
+            plan,
+            contracts,
+            workdir,
+            base=lab.base,
+            cookie_jars=cookie_jars,
+            skip=skip,
+        )
+
         # Phase 1: usability judges in parallel (isolated browser sessions).
         sem = asyncio.Semaphore(cfg.USABILITY_MAX_PARALLEL)
 
@@ -520,7 +534,9 @@ async def _validate_round(
         to_judge = [
             feature
             for feature in plan.features
-            if feature.name in dirty and feature.name not in skip
+            if feature.name in dirty
+            and feature.name not in skip
+            and feature.name not in feedback
         ]
         verdicts = await asyncio.gather(
             *(_judge(feature) for feature in to_judge),

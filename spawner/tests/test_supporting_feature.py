@@ -391,6 +391,7 @@ def test_validate_round_judges_all_features_once_against_one_build(monkeypatch):
             LoggingSink(),
             SpawnMeta(),
             image_tag="t:1",
+            contracts=_contracts_for(spec, plan),
             dirty={"catalog", "search", "profile"},
         )
     )
@@ -438,6 +439,7 @@ def test_validate_round_flags_feature_when_exploit_does_not_fire(monkeypatch):
             LoggingSink(),
             SpawnMeta(),
             image_tag="t:1",
+            contracts=_contracts_for(spec, plan),
             dirty={"search"},
         )
     )
@@ -478,6 +480,7 @@ def test_validate_round_skips_exploit_for_usability_failures(monkeypatch):
             LoggingSink(),
             SpawnMeta(),
             image_tag="t:1",
+            contracts=_contracts_for(spec, plan),
             dirty={"search"},
         )
     )
@@ -504,6 +507,7 @@ def test_validate_round_attributes_build_failure_to_dirty(monkeypatch):
             LoggingSink(),
             SpawnMeta(),
             image_tag="t:1",
+            contracts=_contracts_for(spec, plan),
             dirty={"search"},
         )
     )
@@ -544,6 +548,7 @@ def test_validate_round_rejects_zero_usability_parallelism(monkeypatch):
                     LoggingSink(),
                     SpawnMeta(),
                     image_tag="t:1",
+                    contracts=_contracts_for(spec, plan),
                     dirty={"catalog"},
                 ),
                 timeout=0.05,

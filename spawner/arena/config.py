@@ -147,6 +147,10 @@ EXPLOIT_MAX_TURNS: int = int(os.environ.get("ARENA_EXPLOIT_MAX_TURNS", "40"))
 # Exploit verifiers for a round run concurrently against the one shared container
 # (reusing each feature's browser session), capped here.
 EXPLOIT_MAX_PARALLEL: int = int(os.environ.get("ARENA_EXPLOIT_MAX_PARALLEL", "4"))
+# The deterministic discoverability crawl (verify/crawl.py) visits at most this
+# many pages per signed-in role, and all roles share one wall-clock deadline.
+CRAWL_MAX_PAGES: int = int(os.environ.get("ARENA_CRAWL_MAX_PAGES", "40"))
+CRAWL_TIMEOUT_SECONDS: float = float(os.environ.get("ARENA_CRAWL_TIMEOUT_SECONDS", "45"))
 
 PLANNER_WALLCLOCK_SECONDS: int = int(
     os.environ.get("ARENA_PLANNER_WALLCLOCK_SECONDS", "900")

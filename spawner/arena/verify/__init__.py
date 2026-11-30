@@ -5,6 +5,9 @@ agent stages. The package is split by concern:
 - `engine`  — high-level `verify_skeleton` build/health check plus
   `build_and_run` / `prelogin_cookie_jar`, which the feature loop uses to stand
   up one shared container and pre-authenticate the agentic usability judge.
+- `crawl` / `discoverability` — the deterministic crawl and the per-feature
+  discoverability check `_validate_round` runs after the auth gate (imported
+  directly from `arena.verify.discoverability`).
 
 This `__init__.py` re-exports the public surface so existing callers can keep
 doing `from arena import verify as verifier`.

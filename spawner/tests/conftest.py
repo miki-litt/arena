@@ -168,6 +168,17 @@ def ok_timeout_ok(
     return behavior
 
 
+@pytest.fixture(autouse=True)
+def no_discoverability_crawl(monkeypatch):
+    """The real crawl drives a browser against a live lab; pipeline tests that
+    fake the lab get an all-pass crawl unless they install their own."""
+
+    async def _all_discoverable(*_a, **_k) -> dict[str, str]:
+        return {}
+
+    monkeypatch.setattr(pipeline_mod, "check_discoverability", _all_discoverable)
+
+
 @pytest.fixture
 def seams(monkeypatch):
     """Install the six pipeline seams: three inert (phase_span, load_scenario,
@@ -230,7 +241,7 @@ def run_loop(seams, tmp_path):
             return authors.run(feature, resume, stage_name, prior_diff)
 
         async def _fake_validate(
-            spec, plan, workdir, sink, meta, *, image_tag, dirty, skip
+            spec, plan, workdir, sink, meta, *, image_tag, contracts, dirty, skip
         ):
             return feedback_for(set(dirty))
 

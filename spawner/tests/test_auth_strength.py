@@ -16,6 +16,7 @@ import pytest
 
 from arena import manifest as manifest_mod
 from arena.budget import SpawnMeta
+from arena.feature_contract import FeatureContracts
 from arena.manifest import Manifest
 from arena.plan import Endpoint, Plan, PlanError, PlanFeature
 from arena.progress import LoggingSink
@@ -383,6 +384,7 @@ def _round(spec: Spec, monkeypatch, *, judge, exploit=None, plan=None):
             LoggingSink(),
             SpawnMeta(),
             image_tag="t:1",
+            contracts=FeatureContracts(spec_id=spec.id, contracts=[]),
             dirty={"search"},
         )
     )

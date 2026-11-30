@@ -47,7 +47,7 @@ def fix_loop(seams, tmp_path):
         )
 
         async def _validate(
-            spec, _plan, workdir, sink, meta, *, image_tag, dirty, skip=frozenset()
+            spec, _plan, workdir, sink, meta, *, image_tag, contracts, dirty, skip=frozenset()
         ):
             return validate(skip, fixes)
 
